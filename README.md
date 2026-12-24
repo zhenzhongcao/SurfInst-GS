@@ -89,9 +89,9 @@ model/
 └── big-lama.pt         # (197 MB) Stage III single- & multi-plane 3DGS hole inpainting
 ```
 
-The following `open_clip` vision-language models are downloaded automatically from HuggingFace on first run (you may also place them in your local HuggingFace cache if running offline):
+The following `open_clip` vision-language models are downloaded automatically from HuggingFace on first run:
 - `MobileCLIP-S2` (`datacompdr`) — Stage I online keyframe embeddings
-- `SigLIP2-SO400M` (`hf-hub:timm/ViT-SO400M-16-SigLIP2-384`) — Stage II ~4 s offline semantic purification
+- `SigLIP2-SO400M` (`hf-hub:timm/ViT-SO400M-14-SigLIP2-378`) — Stage II ~4 s offline semantic purification
 
 ---
 

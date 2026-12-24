@@ -31,7 +31,13 @@ from plyfile import PlyData, PlyElement
 from scipy.ndimage import label as cc_label
 from scipy.spatial import cKDTree
 
-SIGLIP_SPEC = "local-dir:/home/czl/Code/data/models/ViT-SO400M-14-SigLIP2-378"
+_LOCAL_SIGLIP = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "model", "ViT-SO400M-14-SigLIP2-378"
+)
+SIGLIP_SPEC = os.environ.get(
+    "SIGLIP_SPEC",
+    f"local-dir:{_LOCAL_SIGLIP}" if os.path.isdir(_LOCAL_SIGLIP) else "hf-hub:timm/ViT-SO400M-14-SigLIP2-378",
+)
 SH_C0 = 0.28209479177387814
 
 STRUCT_PROMPTS = [
