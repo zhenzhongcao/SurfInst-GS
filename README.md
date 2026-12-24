@@ -3,7 +3,8 @@
 **Surface-Aligned Contrastive Instance Gaussian Splatting SLAM with Lightweight Semantic Purification and Multi-Plane Editing**
 
 **Author:** Zhenzhong Cao  
-**Project Page:** [Live Interactive 360° Comparisons & Benchmarks](https://<YOUR_GITHUB_USERNAME>.github.io/SurfInst-GS/) *(enable GitHub Pages on `main` → `/docs`)*
+**Project Page:** [https://zhenzhongcao.github.io/SurfInst-GS/](https://zhenzhongcao.github.io/SurfInst-GS/)  
+**Repository:** [https://github.com/zhenzhongcao/SurfInst-GS](https://github.com/zhenzhongcao/SurfInst-GS)
 
 <p align="center">
   <img src="docs/assets/figures/architecture_surfinst_gs.png" width="100%" alt="SurfInst-GS System Architecture" />
@@ -79,7 +80,7 @@ pip install open_clip_torch ultralytics timm transformers scipy open3d opencv-py
 
 Download the bundled model pack (**`surfinst_gs_models.zip`**, ~312 MB) from Google Drive and extract it into `SurfInst-GS/model/`:
 
-- **Google Drive Link:** `[PASTE_YOUR_GOOGLE_DRIVE_LINK_HERE]`
+- **Google Drive Link:** [Download `surfinst_gs_models.zip` (~312 MB)](https://drive.google.com/file/d/12UKTDvmyyuIlOGxKGAs4yNn1TldkiKFy/view?usp=drive_link)
 
 Expected `model/` directory layout:
 ```text
