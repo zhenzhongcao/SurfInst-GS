@@ -1,0 +1,25 @@
+# Python / C++ build artifacts
+__pycache__/
+*.py[cod]
+*.so
+*.o
+*.a
+build/
+dist/
+*.egg-info/
+
+# Local outputs, datasets & large model checkpoints
+output/
+outputs/
+dataset/
+model/*.pt
+model/*.pth
+model/*.bin
+model/*.ckpt
+model/*.zip
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+*.log
