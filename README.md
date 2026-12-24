@@ -3,6 +3,7 @@
 **Surface-Aligned Contrastive Instance Gaussian Splatting SLAM with Lightweight Semantic Purification and Multi-Plane Editing**
 
 **Author:** Zhenzhong Cao  
+**Paper (Preprint V1):** [Download PDF (13 pages, IEEE Transactions format)](https://zhenzhongcao.github.io/SurfInst-GS/assets/SurfInst_GS_Preprint_V1.pdf)  
 **Project Page:** [https://zhenzhongcao.github.io/SurfInst-GS/](https://zhenzhongcao.github.io/SurfInst-GS/)  
 **Repository:** [https://github.com/zhenzhongcao/SurfInst-GS](https://github.com/zhenzhongcao/SurfInst-GS)
 
