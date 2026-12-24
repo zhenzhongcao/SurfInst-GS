@@ -42,18 +42,33 @@ SurfInst-GS/
 
 ---
 
-## 1. Environment Setup
+## 1. Tested Hardware & Software Environment
+
+All reported runtime (~30 FPS online mapping, 4.07 s Stage-II purification, ~2–3 s Stage-III editing) and Replica 8-scene benchmarks were measured on the following workstation:
+
+| Component | Specification |
+| :--- | :--- |
+| **GPU** | NVIDIA GeForce RTX 5090 D (32 GB VRAM, Driver 580.126.09) |
+| **CPU** | Intel Core Ultra 9 285K (24 Cores) |
+| **Memory** | 64 GB RAM |
+| **OS** | Ubuntu 22.04.5 LTS (Linux 6.8.0) |
+| **SLAM Env (`gsicpslam`)** | Python 3.9 · PyTorch 2.7.0 + CUDA 12.8 |
+| **Semantic Env (`dualmap`)** | Python 3.10 · PyTorch 2.14.1 + CUDA 13.0 |
+
+---
+
+## 2. Environment Setup
 
 SurfInst-GS uses two isolated Conda environments so the CUDA 3DGS/G-ICP SLAM backend (`gsicpslam`) and the open-vocabulary foundation model worker (`dualmap`) stay cleanly decoupled with zero dependency conflicts.
 
-### 1.1 SLAM & 3DGS Environment (`gsicpslam`)
+### 2.1 SLAM & 3DGS Environment (`gsicpslam`)
 
 ```bash
 conda create -n gsicpslam python=3.9 -y
 conda activate gsicpslam
 
-# Install PyTorch matching your CUDA toolkit (example: CUDA 11.8)
-pip install torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118
+# Install PyTorch matching your CUDA toolkit (tested with CUDA 12.8)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install numpy scipy open3d opencv-python plyfile tqdm pyyaml matplotlib
 
 # Build bundled CUDA / C++ extensions
@@ -62,13 +77,13 @@ cd slam/submodules/simple-knn && pip install --no-build-isolation . && cd ../../
 cd slam/submodules/fast_gicp && mkdir -p build && cd build && cmake .. && make -j$(nproc) && cd .. && pip install --no-build-isolation . && cd ../../..
 ```
 
-### 1.2 Semantic Worker, Stage-II & Viser Studio Environment (`dualmap`)
+### 2.2 Semantic Worker, Stage-II & Viser Studio Environment (`dualmap`)
 
 ```bash
 conda create -n dualmap python=3.10 -y
 conda activate dualmap
 
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install open_clip_torch ultralytics timm transformers scipy open3d opencv-python plyfile pyyaml tqdm viser
 ```
 
@@ -76,7 +91,7 @@ pip install open_clip_torch ultralytics timm transformers scipy open3d opencv-py
 
 ---
 
-## 2. Pretrained Models
+## 3. Pretrained Models
 
 Download the bundled model pack (**`surfinst_gs_models.zip`**, ~312 MB) from Google Drive and extract it into `SurfInst-GS/model/`:
 
@@ -97,7 +112,7 @@ The following `open_clip` vision-language models are downloaded automatically fr
 
 ---
 
-## 3. Dataset Preparation (Replica)
+## 4. Dataset Preparation (Replica)
 
 Download the standard Nice-SLAM Replica RGB-D sequences (`room0`–`room2`, `office0`–`office4`) and (optionally, for quantitative semantic/instance evaluation) the Replica GT meshes:
 
@@ -114,7 +129,7 @@ Download the standard Nice-SLAM Replica RGB-D sequences (`room0`–`room2`, `off
 
 ---
 
-## 4. Running & Reproducing SurfInst-GS
+## 5. Running & Reproducing SurfInst-GS
 
 ### Stage I: Real-Time Surface-Aligned Contrastive 3DGS SLAM (~30 FPS)
 
