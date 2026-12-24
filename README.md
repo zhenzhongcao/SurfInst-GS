@@ -87,7 +87,8 @@ Expected `model/` directory layout:
 model/
 ├── FastSAM-s.pt        # (23 MB)  Stage I real-time 2D instance segmentation
 ├── yolov8l-world.pt    # (92 MB)  Stage I open-vocabulary keyframe detector
-└── big-lama.pt         # (197 MB) Stage III single- & multi-plane 3DGS hole inpainting
+├── big-lama.pt         # (197 MB) Stage III single- & multi-plane 3DGS hole inpainting
+└── mobile_sam.pt       # (39 MB)  Auto-downloaded on first run if absent
 ```
 
 The following `open_clip` vision-language models are downloaded automatically from HuggingFace on first run:

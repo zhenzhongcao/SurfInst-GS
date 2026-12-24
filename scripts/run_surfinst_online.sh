@@ -51,6 +51,29 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Wait until SemanticWorker is actually listening on 127.0.0.1:$PORT
+echo "[SurfInst-GS] Waiting for SemanticWorker on 127.0.0.1:$PORT ..."
+for _i in $(seq 1 300); do
+  if ! kill -0 "$WORKER_PID" 2>/dev/null; then
+    echo "[SurfInst-GS] ERROR: SemanticWorker exited before listening!"
+    exit 1
+  fi
+  if "$GSICP_PY" -c "
+import sys
+port_hex = f'{$PORT:04X}'
+with open('/proc/net/tcp') as f:
+    for line in f.readlines()[1:]:
+        cols = line.split()
+        if len(cols) >= 4 and cols[3] == '0A' and cols[1].endswith(':' + port_hex):
+            sys.exit(0)
+sys.exit(1)
+" 2>/dev/null; then
+    echo "[SurfInst-GS] SemanticWorker is ready on port $PORT."
+    break
+  fi
+  sleep 1
+done
+
 echo "[SurfInst-GS] Starting Surface-Aligned Contrastive 3DGS SLAM ..."
 cd "$REPO_ROOT/slam"
 OMP_NUM_THREADS=8 MKL_NUM_THREADS=4 "$GSICP_PY" -W ignore gs_icp_slam.py \
