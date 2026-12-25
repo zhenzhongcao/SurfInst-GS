@@ -206,6 +206,7 @@
   <div class="topbar-inner">
     <a class="brand" href="#top"><span>SurfInst</span>-GS</a>
     <div class="nav-links">
+      <a href="#full-demo">Full Demo</a>
       <a href="#qual-360">360° Comparisons</a>
       <a href="#editing">3DGS Editing</a>
       <a href="#method">Method</a>
@@ -230,6 +231,7 @@
     <div class="cta-row">
       <a class="btn primary" href="assets/SurfInst_GS_Preprint_V1.pdf" target="_blank" rel="noopener">&#128196; Paper (PDF)</a>
       <a class="btn primary" href="https://github.com/zhenzhongcao/SurfInst-GS" target="_blank" rel="noopener">&#128187; Code (GitHub)</a>
+      <a class="btn" href="#full-demo">&#127916; Full-Pipeline Demo</a>
       <a class="btn" href="#qual-360">&#9654; 360° Comparisons</a>
       <a class="btn" href="#editing">&#10024; Single &amp; Multi-Plane Editing</a>
       <a class="btn" href="#benchmarks">&#128202; Replica Benchmarks</a>
@@ -260,6 +262,25 @@
     </div>
   </div>
 </header>
+
+<!-- 0. End-to-End Full-Pipeline Demo Video -->
+<section id="full-demo">
+  <div class="container">
+    <h2 class="sec-title">End-to-End Full-Pipeline Demonstration (Replica <code>room0</code>)</h2>
+    <p class="sec-desc">
+      One continuous walkthrough of <strong>SurfInst-GS</strong>: <strong>Stage I</strong> (~30 FPS incremental surface-aligned 3DGS mapping &amp; 12-d contrastive field, 5.5&times; playback) &rarr; <strong>Stage II</strong> (4.07 s MLLM-free lightweight purification) &rarr; <strong>Open-Vocab Text Query</strong> (<code>"coffee table"</code>) &rarr; <strong>Stage III</strong> (2.0 s single-plane floor editing + 1.9 s multi-plane corner editing).
+    </p>
+    <div class="media-card">
+      <video controls autoplay muted loop playsinline preload="metadata" style="max-height: 620px; object-fit: contain; background: #101620;">
+        <source src="assets/videos/surfinst_gs_full_pipeline_room0.mp4" type="video/mp4" />
+        Your browser does not support HTML5 video.
+      </video>
+      <div class="media-caption">
+        <strong>Complete 3-Stage SurfInst-GS Pipeline (38 s, 1600&times;900):</strong> Real-time online reconstruction &rarr; 4.07 s purification wipe &rarr; open-vocabulary target lock &rarr; 2 s seamless single- and multi-plane 3DGS hole inpainting.
+      </div>
+    </div>
+  </div>
+</section>
 
 <!-- 1. Interactive 360° 5-Column Qualitative Comparisons -->
 <section class="alt" id="qual-360">
