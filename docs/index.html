@@ -268,7 +268,7 @@
   <div class="container">
     <h2 class="sec-title">End-to-End Full-Pipeline Demonstration (Replica <code>room0</code>)</h2>
     <p class="sec-desc">
-      One continuous walkthrough of <strong>SurfInst-GS</strong>: <strong>Stage I</strong> (~30 FPS incremental surface-aligned 3DGS mapping &amp; 12-d contrastive field, 5.5&times; playback) &rarr; <strong>Stage II</strong> (4.07 s MLLM-free lightweight purification) &rarr; <strong>Open-Vocab Text Query</strong> (<code>"coffee table"</code>) &rarr; <strong>Stage III</strong> (2.0 s single-plane floor editing + 1.9 s multi-plane corner editing).
+      One continuous camera walkthrough of <strong>SurfInst-GS</strong> on Replica <code>room0</code>: <strong>Stage I</strong> (~30 FPS incremental 3DGS RGB &amp; 12-d semantic field diagonal split, 5.5&times; playback) &rarr; <strong>Stage II</strong> (4.07 s MLLM-free lightweight purification) &rarr; <strong>Open-Vocab Text Query</strong> (<code>"coffee table"</code>) &rarr; <strong>Stage III</strong> (seamless 2.0 s single-plane floor removal &amp; rug inpainting).
     </p>
     <div class="media-card">
       <video controls autoplay muted loop playsinline preload="metadata" style="max-height: 620px; object-fit: contain; background: #101620;">
@@ -276,7 +276,7 @@
         Your browser does not support HTML5 video.
       </video>
       <div class="media-caption">
-        <strong>Complete 3-Stage SurfInst-GS Pipeline (38 s, 1600&times;900):</strong> Real-time online reconstruction &rarr; 4.07 s purification wipe &rarr; open-vocabulary target lock &rarr; 2 s seamless single- and multi-plane 3DGS hole inpainting.
+        <strong>One-Shot 3-Stage SurfInst-GS Pipeline (36 s, 1600&times;900):</strong> Live RGB-D &amp; diagonal 3DGS/semantic growth &rarr; 4.07 s purification wipe &rarr; open-vocabulary target lock &rarr; seamless 2.0 s single-plane 3DGS hole inpainting on the same continuous camera orbit.
       </div>
     </div>
   </div>
