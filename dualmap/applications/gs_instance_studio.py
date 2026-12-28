@@ -1055,7 +1055,11 @@ class GSInstanceStudio:
             text_ft = self.clip_model.encode_text(tokens).float()
             text_ft = F.normalize(text_ft, dim=-1).mean(dim=0, keepdim=True)
             text_ft = F.normalize(text_ft, dim=-1)
-            obj_fts = torch.from_numpy(np.stack([st.clip_ft for st in active], axis=0)).to(self.device)
+            text_dim = int(text_ft.shape[-1])
+            active = [st for st in active if st.clip_ft is not None and np.asarray(st.clip_ft).reshape(-1).shape[0] == text_dim]
+            if not active:
+                return []
+            obj_fts = torch.from_numpy(np.stack([np.asarray(st.clip_ft, dtype=np.float32).reshape(-1) for st in active], axis=0)).to(self.device)
             obj_fts = F.normalize(obj_fts.float(), dim=-1)
             sims_main = F.cosine_similarity(text_ft, obj_fts, dim=-1).cpu().numpy()
 
@@ -1063,12 +1067,16 @@ class GSInstanceStudio:
             # masked-crop online CLIP score so context-leaked edge/wall shards cannot hijack queries.
             used_dual = False
             if self.online_clip_model is not None and self.online_clip_tokenizer is not None:
-                on_indices = [i for i, st in enumerate(active) if st.online_clip_ft is not None]
+                tok_on = self.online_clip_tokenizer([q]).to(self.device)
+                txt_on = F.normalize(self.online_clip_model.encode_text(tok_on).float(), dim=-1)
+                on_dim = int(txt_on.shape[-1])
+                on_indices = [
+                    i for i, st in enumerate(active)
+                    if st.online_clip_ft is not None and np.asarray(st.online_clip_ft).reshape(-1).shape[0] == on_dim
+                ]
                 if len(on_indices) >= 2:
-                    tok_on = self.online_clip_tokenizer([q]).to(self.device)
-                    txt_on = F.normalize(self.online_clip_model.encode_text(tok_on).float(), dim=-1)
                     fts_on = torch.from_numpy(
-                        np.stack([active[i].online_clip_ft for i in on_indices], axis=0)
+                        np.stack([np.asarray(active[i].online_clip_ft, dtype=np.float32).reshape(-1) for i in on_indices], axis=0)
                     ).to(self.device)
                     fts_on = F.normalize(fts_on.float(), dim=-1)
                     sims_on_sub = F.cosine_similarity(txt_on, fts_on, dim=-1).cpu().numpy()

@@ -231,7 +231,12 @@ class Tracker(SLAMParameters):
                     if pnp_pose is not None and pnp_inl >= 25:
                         initial_pose = pnp_pose
 
-                current_pose = self.reg.align(initial_pose)
+                if os.environ.get("SURFINST_USE_EXTERNAL_POSE", "0") == "1" and self.iteration_images < len(self.trajmanager.gt_poses):
+                    ext_pose = self.trajmanager.gt_poses[self.iteration_images]
+                    _ = self.reg.align(ext_pose)
+                    current_pose = ext_pose.copy()
+                else:
+                    current_pose = self.reg.align(initial_pose)
 
                 # Cue 2: Geometric foreground-intruder check (catches moving balloons/boxes/chairs)
                 if dyn_masker is not None:
