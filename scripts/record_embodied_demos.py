@@ -66,7 +66,9 @@ def _launch_chrome(url: str, use_headless: bool = True):
         "--disable-dev-shm-usage",
         "--ignore-gpu-blocklist",
         "--enable-webgl",
-        "--window-size=1600,900",
+        # Headless Chrome reserves 143 px for top browser chrome -> 1600x1043 gives an EXACT 1600x900 (16:9, diff=0.0)
+        # WebGL canvas so Viser GaussianSplats shader and Three.js OBB lines/meshes share the 100% identical projection!
+        "--window-size=1600,1043",
         "--disable-gpu-sandbox",
         "--autoplay-policy=no-user-gesture-required",
         "--user-data-dir=/tmp/viser_rec_chrome_profile",
@@ -211,6 +213,7 @@ def record_scene(scene_key: str, out_path: str, fps: int = 20,
         max_needle_ratio=5.5,
     )
     server = viser.ViserServer(host="127.0.0.1", port=port)
+    server.gui.configure_theme(control_layout="floating", show_logo=False)
     server.scene.set_up_direction("+z")
     studio._refresh_all(server)
 
@@ -232,7 +235,7 @@ def record_scene(scene_key: str, out_path: str, fps: int = 20,
             time.sleep(0.25)
         if client is None:
             raise RuntimeError("Timed out waiting for Chrome to connect to Viser!")
-        print(f"[Rec] Chrome connected (id={client.client_id}) after {time.time() - t0:.1f}s. Letting splats upload...")
+        print(f"[Rec] Chrome connected (id={client.client_id}) after {time.time() - t0:.1f}s (aspect={client.camera.aspect:.6f}, target={16/9:.6f}). Letting splats upload...")
         time.sleep(3.5)
 
         # Enable robot plugin (keep Viser HTML HUD panels hidden; we composite native-res HUD cleanly in Python!)
