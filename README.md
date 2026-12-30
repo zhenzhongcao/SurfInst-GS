@@ -18,6 +18,7 @@
 1. **Surface-Aligned Contrastive Gaussian Optimization (~30 FPS Online):** Couples 2DGS-inspired surface flatness regularization with a compact 12-d unit-sphere contrastive instance field and semantic-gradient native splitting, sustained at ~30 FPS via asynchronous keyframe semantics (`FastSAM` + `MobileCLIP`) and 0.33 s exact sensor-depth visibility posterior lifting.
 2. **Lightweight Multi-View Semantic & Topological Purification (~4 s Offline):** Eliminates heavy MLLM post-processing (such as AT-MLLM in OpenGS-Fusion) by lifting visibility-ranked Top-3 HD keyframe crops through `SigLIP2-SO400M` + Dual-Space Z-Score fusion, softly demoting leaked structural backgrounds, merging fragmented instances via a single semantic-geometric affinity formula, and removing wall-bleed ghosts via 3D connected components and color-normal bilateral CRF.
 3. **Orthogonal Support-Plane Decomposition for 3DGS Editing (~2–3 s Interactive):** Exploits the surface-aligned Gaussian geometry to handle single-plane support removal (floor, wall, ceiling, tilted wall) and seamlessly generalize to 1–3 orthogonal intersecting planes via sequential RANSAC, half-space seam clipping, multi-view LaMa-guided local 3DGS optimization, and physical support-graph co-removal / gravity-drop.
+4. **Downstream Embodied Mobile Manipulation (Zero-Training Plug-in):** Directly leverages the purified, metric, surface-aligned 3DGS instance map inside `SurfInst-GS Studio` for language-guided pick-and-place (`Qwen3-VL-2B` instruction parsing + Dual-Space `SigLIP2`/HSV grounding + `2.5D Splat-Nav` collision-free corridors + `C++ GPD` 6-DoF grasp synthesis + physics-aware conformal placement + live CUDA 3DGS first-person rendering).
 
 ### Replica 8-Scene Summary
 
@@ -35,10 +36,14 @@
 ```text
 SurfInst-GS/
 ├── slam/         # Surface-aligned contrastive 3DGS SLAM (G-ICP + CUDA rasterizer + multi-plane hole refinement)
-├── dualmap/      # Asynchronous keyframe semantic worker, evaluation suite & Viser interactive studio
-├── scripts/      # Portable one-click launchers for Stage I, Stage II, Stage III, Replica-8 benchmark & Viser
+├── dualmap/      # Asynchronous keyframe semantic worker, evaluation suite & Viser Studio
+│   └── applications/
+│       ├── gs_instance_studio.py     # Interactive 3DGS instance query, editing & scene switcher
+│       ├── embodied_robot_plugin.py  # Optional toggleable VLM mobile manipulation plugin (Section 5)
+│       └── _cuda_fpv_worker.py       # Resident CUDA diff_gaussian_rasterization FPV renderer (~2.5 ms/frame)
+├── scripts/      # Portable launchers for Stage I/II/III, Replica-8 benchmark, Viser Studio & demo recorder
 ├── model/        # Pretrained local checkpoints (download from Google Drive below)
-└── docs/         # Static GitHub Pages project website (360° MP4 comparisons, ablations & benchmarks)
+└── docs/         # Static GitHub Pages project website (Full-Pipeline + Embodied demos, 360° comparisons & ablations)
 ```
 
 ---
@@ -171,11 +176,35 @@ Supports automatic 1–3 orthogonal support-plane detection (floor, vertical wal
 bash scripts/run_replica8_benchmark.sh /path/to/Replica output/replica8
 ```
 
-### Interactive Viser 3DGS Studio (Segmentation, Open-Vocab Query & Editing)
+### Interactive Viser 3DGS Studio (Segmentation, Open-Vocab Query, Editing & Embodied Robot Mode)
 
 ```bash
 bash scripts/run_viser_studio.sh output/surfinst_room0 8080
 # Open http://localhost:8080 in your browser
+```
+
+#### Downstream Application: Embodied Mobile Manipulation (Toggleable Section 5)
+
+The purified, surface-aligned 3DGS instance map produced by **SurfInst-GS** directly supports downstream language-guided mobile manipulation inside Viser Studio without any scene-specific retraining. Toggle **Section 5 → `Enable Embodied Robot`** in the Studio sidebar (disabled by default for zero startup overhead) to activate:
+
+- **Natural-Language Task Planning & Grounding:** Local `Qwen3-VL-2B-Instruct` parses bilingual (EN/ZH) commands (e.g., *"Pick up the blue cushion and place it on the small stool."* / *"Place the blue trash can on the white table."*), grounded via Dual-Space `SigLIP2` + 3DGS HSV color-attribute consistency and visualized on a wall-aligned Stage-0 global semantic/heatmap overview with gravity-aligned 3D OBBs.
+- **2.5D Splat-Nav Safe Navigation & Swept-Arm Approach:** Plans collision-free floor-projected convex corridors directly over the live editable 3DGS scene (deleting/moving obstacles in Section 3 updates the free-space map immediately) and selects open-front standoff poses via 36-sector 3D swept-arm line-of-sight checks.
+- **6-DoF Grasping & Physics-Aware Conformal Placement:** Synthesizes Top-8 6-DoF grasps with compiled `C++ GPD`, executes high-lift collision-free 4-DoF IK pick-and-place with a Franka Panda gripper, and writes placed objects directly back into `ObjectSplatState` (seamlessly compatible with Section 3 `Geo-IDW` / `LaMa` hole inpainting, Undo, and PLY export).
+- **Live CUDA 3DGS First-Person HUD:** Streams real-time head-camera renders via a resident `diff_gaussian_rasterization` worker (~2.5 ms/frame) alongside an aligned top-down localization map and stage-by-stage VLM progress bar.
+
+Optional environment variables for external embodied dependencies:
+```bash
+export SURFINST_VLM_DIR=/path/to/Qwen3-VL-2B-Instruct
+export SURFINST_SPLATNAV_DIR=/path/to/splatnav
+export SURFINST_GRASPSPLATS_DIR=/path/to/GraspSplats
+export GSICP_PY=/path/to/miniconda3/envs/gsicpslam/bin/python
+```
+
+To reproduce the `1600×900` side-by-side Embodied Mobile Manipulation demo videos featured on the [Project Page](https://zhenzhongcao.github.io/SurfInst-GS/#full-demo):
+```bash
+conda activate dualmap
+python scripts/record_embodied_demos.py --scene room0
+python scripts/record_embodied_demos.py --scene office3
 ```
 
 ---

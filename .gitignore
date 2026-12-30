@@ -17,6 +17,8 @@ model/*.pth
 model/*.bin
 model/*.ckpt
 model/*.zip
+model/*/
+model/ViT-*
 
 # IDE & OS
 .vscode/

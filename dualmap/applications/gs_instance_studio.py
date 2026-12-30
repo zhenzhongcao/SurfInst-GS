@@ -133,6 +133,7 @@ class GSInstanceStudio:
         self.next_obj_id: int = 1
         self.selected_obj_id: int | None = None
         self.view_mode: str = "RGB"
+        self.hide_ceiling_z: float | None = None
         self.last_similarities: dict[int, float] = {}
         self.last_top_ids: list[int] = []
         self.undo_stack: list[dict] = []
@@ -933,22 +934,32 @@ class GSInstanceStudio:
     def _compute_display_colors_and_opacities(self, st: ObjectSplatState):
         n = len(st.xyz_local)
         if self.view_mode == "RGB":
-            return st.rgb_curr, st.opacities
-        if self.view_mode == "Instance Segmentation":
-            return np.broadcast_to(st.seg_color, (n, 3)).astype(np.float32).copy(), st.opacities
-        if self.view_mode == "Query Highlight":
+            rgbs, ops = st.rgb_curr, st.opacities
+        elif self.view_mode == "Instance Segmentation":
+            rgbs, ops = np.broadcast_to(st.seg_color, (n, 3)).astype(np.float32).copy(), st.opacities
+        elif self.view_mode == "Query Highlight":
             if st.obj_id in self.last_top_ids or st.obj_id == self.selected_obj_id:
-                return st.rgb_curr, st.opacities
-            dim_rgb = (st.rgb_curr * 0.25 + 0.15).astype(np.float32)
-            dim_op = (st.opacities * 0.25).astype(np.float32)
-            return dim_rgb, dim_op
-        if self.view_mode == "Similarity Heatmap":
+                rgbs, ops = st.rgb_curr, st.opacities
+            else:
+                rgbs = (st.rgb_curr * 0.25 + 0.15).astype(np.float32)
+                ops = (st.opacities * 0.25).astype(np.float32)
+        elif self.view_mode == "Similarity Heatmap":
             if st.obj_id == 0 or st.obj_id not in self.last_similarities:
-                return np.full((n, 3), 0.18, dtype=np.float32), (st.opacities * 0.35).astype(np.float32)
-            score = self.last_similarities[st.obj_id]
-            c = np.asarray(self.cmap(score)[:3], dtype=np.float32)
-            return np.broadcast_to(c, (n, 3)).copy(), st.opacities
-        return st.rgb_curr, st.opacities
+                rgbs = np.full((n, 3), 0.18, dtype=np.float32)
+                ops = (st.opacities * 0.35).astype(np.float32)
+            else:
+                score = self.last_similarities[st.obj_id]
+                c = np.asarray(self.cmap(score)[:3], dtype=np.float32)
+                rgbs, ops = np.broadcast_to(c, (n, 3)).copy(), st.opacities
+        else:
+            rgbs, ops = st.rgb_curr, st.opacities
+        if self.hide_ceiling_z is not None and st.obj_id not in self.last_top_ids:
+            # Strip ALL ceiling panels & upper-wall slabs (> hide_ceiling_z in world Z) for crystal-clear dollhouse view!
+            wz = st.xyz_local[:, 2] * float(st.scale) + float(st.position[2])
+            if np.any(wz > self.hide_ceiling_z):
+                ops = ops.copy()
+                ops[wz > self.hide_ceiling_z] = 0.0
+        return rgbs, ops
 
     def _refresh_handle(self, server: viser.ViserServer, st: ObjectSplatState, node_name: str | None = None) -> None:
         rgbs, ops = self._compute_display_colors_and_opacities(st)
@@ -1208,8 +1219,31 @@ class GSInstanceStudio:
             "/gizmo", scale=0.45, visible=False
         )
 
+        # ---- Scene Switcher Presets (3 showcase scenes + current --data_dir if custom) ----
+        scene_presets = {}
+        _candidates = [
+            ("Replica office3 (Synthetic)", "/home/czl/Code/DualMap/output/gs_contrastive_office3", "Place the blue trash can on the white table."),
+            ("Replica room0 (Synthetic)", "/home/czl/Code/DualMap/output/gs_contrastive_room0", "Pick up the blue cushion and place it on the small stool."),
+            ("ScanNet++ 09c1414f1b (Real-World)", "/home/czl/Code/DualMap/output/surfinst_scannetpp_09c1414f1b_dslr", "带我去餐桌旁边"),
+        ]
+        init_scene_label = None
+        cur_real = os.path.realpath(self.data_dir)
+        for label, sdir, def_cmd in _candidates:
+            if os.path.exists(os.path.join(sdir, "scene_instances.ply")):
+                scene_presets[label] = (sdir, def_cmd)
+                if os.path.realpath(sdir) == cur_real:
+                    init_scene_label = label
+        if init_scene_label is None:
+            init_scene_label = f"Custom ({os.path.basename(self.data_dir.rstrip('/'))})"
+            scene_presets[init_scene_label] = (self.data_dir, "去把抱枕拿到椅子上")
+
         # ---- GUI: Visualization ----
         with server.gui.add_folder("1. Visualization"):
+            scene_dropdown = server.gui.add_dropdown(
+                "Scene",
+                options=list(scene_presets.keys()),
+                initial_value=init_scene_label,
+            )
             view_dropdown = server.gui.add_dropdown(
                 "View Mode",
                 options=["RGB", "Instance Segmentation", "Query Highlight", "Similarity Heatmap"],
@@ -1313,8 +1347,50 @@ class GSInstanceStudio:
             if self.view_mode == "Query Highlight":
                 self._refresh_all(server)
 
+        @scene_dropdown.on_update
+        def _(_):
+            new_dir, def_cmd = scene_presets[scene_dropdown.value]
+            if os.path.realpath(new_dir) == os.path.realpath(self.data_dir):
+                return
+            status_md.content = f"Switching scene to **{scene_dropdown.value}**..."
+            # Remove all existing scene handles cleanly
+            if self.bg_state is not None and self.bg_state.handle is not None:
+                self.bg_state.handle.remove()
+            for st in self.objects.values():
+                if st.handle is not None:
+                    st.handle.remove()
+            for pst in self.patches.values():
+                if pst.handle is not None:
+                    pst.handle.remove()
+            self.objects = {}
+            self.patches = {}
+            self.bg_state = None
+            self.undo_stack = []
+            self.last_similarities = {}
+            self.last_top_ids = []
+            self.selected_obj_id = None
+            self._did_native_refine = False
+            isolate_state["active_oid"] = None
+
+            self.data_dir = new_dir
+            self._load_scene()
+            self._refresh_all(server)
+            obj_dropdown.options = build_dropdown_options()
+            select_object(None)
+            self.syncing_ui = True
+            try:
+                bg_visible_cb.value = True
+            finally:
+                self.syncing_ui = False
+            rp = robot_plugin_ref["inst"]
+            if rp is not None:
+                rp.on_scene_switched(def_cmd)
+            status_md.content = f"Loaded **{len(self.objects)}** instances from `{scene_dropdown.value}`."
+
         @view_dropdown.on_update
         def _(_):
+            if self.syncing_ui:
+                return
             self.view_mode = view_dropdown.value
             self._refresh_all(server)
 
@@ -1332,29 +1408,47 @@ class GSInstanceStudio:
                 return
             select_object(parse_oid(obj_dropdown.value))
 
+        robot_plugin_ref = {"inst": None}
+
+        def sync_robot_fpv_if_active():
+            rp = robot_plugin_ref["inst"]
+            if rp is not None and rp.enabled and rp.initialized:
+                rp.nav_map_dirty = True
+                rp.hud.sync_from_studio(self, rp.zf)
+                rp._push_hud(pitch_rad=0.24, phase_tag="Synced Edit", active_stage=rp.state.get("vis_stage") or "idle")
+
+        @server.scene.on_click()
+        def _(event: viser.SceneClickEvent):
+            if event.ray_origin is None or event.ray_direction is None:
+                return
+            o = np.asarray(event.ray_origin, dtype=np.float64)
+            d = np.asarray(event.ray_direction, dtype=np.float64)
+            rp = robot_plugin_ref["inst"]
+            if rp is not None and rp.is_click_nav_active():
+                rp.handle_floor_click(o, d)
+                return
+            if not click_select_cb.value:
+                return
+            hit_oid, hit_dist = self._pick_object_by_ray(o.astype(np.float32), d.astype(np.float32))
+            if hit_oid is not None:
+                select_object(hit_oid)
+                st = self.objects[hit_oid]
+                status_md.content = (
+                    f"Picked `#{hit_oid}` (**{st.class_name}**, d={hit_dist:.2f}m). "
+                    "Uncheck *Click-to-Select* to drag Gizmo."
+                )
+            else:
+                select_object(None)
+                status_md.content = "Clicked background (deselected)."
+
         @click_select_cb.on_update
         def _(_):
             if click_select_cb.value:
-                @server.scene.on_pointer_event("click")
-                def _(event: viser.ScenePointerEvent):
-                    if event.ray_origin is None or event.ray_direction is None:
-                        return
-                    o = np.asarray(event.ray_origin, dtype=np.float32)
-                    d = np.asarray(event.ray_direction, dtype=np.float32)
-                    hit_oid, hit_dist = self._pick_object_by_ray(o, d)
-                    if hit_oid is not None:
-                        select_object(hit_oid)
-                        st = self.objects[hit_oid]
-                        status_md.content = (
-                            f"Picked `#{hit_oid}` (**{st.class_name}**, d={hit_dist:.2f}m). "
-                            "Uncheck *Click-to-Select* to drag Gizmo."
-                        )
-                    else:
-                        select_object(None)
-                        status_md.content = "Clicked background (deselected)."
+                rp = robot_plugin_ref["inst"]
+                if rp is not None and rp.enabled:
+                    rp.cb_click_nav.value = False
                 status_md.content = "Click-to-Select **ON**: click any object in 3D to select it."
             else:
-                server.scene.remove_pointer_callback()
                 status_md.content = "Click-to-Select **OFF**: orbit camera or drag Gizmo freely."
 
         @query_btn.on_click
@@ -1540,6 +1634,7 @@ class GSInstanceStudio:
                     n_splats += len(patch.xyz_local)
             dt = time.time() - t0
             status_md.content = f"Geo-IDW patched **{n_done}** hole(s) ({n_splats} splats) in `{dt:.2f}s`."
+            sync_robot_fpv_if_active()
 
         @lama_inpaint_btn.on_click
         def _(_):
@@ -1561,6 +1656,7 @@ class GSInstanceStudio:
                     n_done += 1
             dt = time.time() - t0
             status_md.content = f"LaMa HQ Inpainted **{n_done}** hole(s) in `{dt:.2f}s`."
+            sync_robot_fpv_if_active()
 
         @native_refine_btn.on_click
         def _(_):
@@ -1733,6 +1829,7 @@ class GSInstanceStudio:
             obj_dropdown.options = build_dropdown_options()
             select_object(self.selected_obj_id)
             status_md.content = "Undid last edit."
+            sync_robot_fpv_if_active()
 
         @reset_btn.on_click
         def _(_):
@@ -1770,6 +1867,7 @@ class GSInstanceStudio:
             obj_dropdown.options = build_dropdown_options()
             select_object(self.selected_obj_id)
             status_md.content = "Reset all objects to original state."
+            sync_robot_fpv_if_active()
 
         @export_btn.on_click
         def _(_):
@@ -1777,10 +1875,24 @@ class GSInstanceStudio:
             out = self.export_edited()
             status_md.content = f"Exported to `{out}`."
 
+        # Optional Section 5: Plug-in Embodied Robot Mode (disabled by default; zero startup overhead!)
+        try:
+            try:
+                from embodied_robot_plugin import EmbodiedRobotPlugin
+            except ImportError:
+                from dualmap.applications.embodied_robot_plugin import EmbodiedRobotPlugin
+            robot_plugin_ref["inst"] = EmbodiedRobotPlugin(
+                self, server, click_select_cb, select_object, status_md, view_dropdown=view_dropdown
+            )
+        except Exception as _e:
+            print(f"[Studio] Embodied Robot Plugin not loaded ({_e})")
+
         print(f"\n[Studio] Ready! Open http://localhost:{self.port} in your browser.\n")
         try:
             while True:
-                time.sleep(1.0)
+                rp = robot_plugin_ref["inst"]
+                dt = rp.tick() if rp is not None else 1.0
+                time.sleep(dt)
         except KeyboardInterrupt:
             print("[Studio] Shutting down.")
 

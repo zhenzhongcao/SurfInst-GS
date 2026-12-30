@@ -30,6 +30,7 @@
       -webkit-font-smoothing: antialiased;
     }
     .container { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+    .container-wide { max-width: 1380px; margin: 0 auto; padding: 0 24px; }
     .container-narrow { max-width: 900px; margin: 0 auto; padding: 0 24px; }
     section { padding: 56px 0; }
     section.alt { background: var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
@@ -137,6 +138,42 @@
     }
     .media-caption strong { color: var(--text); }
 
+    /* Side-by-Side Full-Pipeline + Embodied Demo Grid */
+    .demo-scene-block { margin-bottom: 30px; }
+    .demo-scene-block:last-child { margin-bottom: 0; }
+    .demo-scene-header {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      margin-bottom: 12px; padding: 0 4px;
+    }
+    .demo-scene-title {
+      font-size: 1.08rem; font-weight: 800; color: var(--text); letter-spacing: -0.01em;
+    }
+    .demo-scene-title code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #eff6ff; color: var(--blue); padding: 2px 7px; border-radius: 6px; font-size: 0.96rem;
+    }
+    .demo-pair-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; align-items: stretch;
+    }
+    .demo-pair-grid .media-card {
+      display: flex; flex-direction: column; padding: 14px;
+    }
+    .demo-card-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px;
+    }
+    .demo-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 700;
+      letter-spacing: 0.02em; text-transform: uppercase;
+    }
+    .demo-pill.pipeline { background: #eff6ff; color: var(--blue); border: 1px solid #bfdbfe; }
+    .demo-pill.embodied { background: #ecfdf5; color: var(--emerald); border: 1px solid #a7f3d0; }
+    .demo-meta { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .demo-pair-grid .media-caption {
+      text-align: left; font-size: 0.86rem; line-height: 1.55; margin-top: 11px;
+    }
+
     /* Method 3-column cards */
     .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 24px; }
     .method-card {
@@ -197,6 +234,7 @@
     @media (max-width: 900px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
       .method-grid { grid-template-columns: 1fr; }
+      .demo-pair-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -263,29 +301,83 @@
   </div>
 </header>
 
-<!-- 0. End-to-End Full-Pipeline Demo Videos (Replica room0 & office3) -->
+<!-- 0. End-to-End Full-Pipeline & Downstream Embodied Manipulation Demos (Replica room0 & office3) -->
 <section id="full-demo">
-  <div class="container">
-    <h2 class="sec-title">End-to-End Full-Pipeline Demonstrations (Replica <code>room0</code> &amp; <code>office3</code>)</h2>
-    <p class="sec-desc">
-      Continuous one-shot camera walkthroughs of <strong>SurfInst-GS</strong> on Replica <code>room0</code> and <code>office3</code>: <strong>Stage I</strong> (~30 FPS incremental 3DGS RGB &amp; 12-d semantic field diagonal split, 5.5&times; playback) &rarr; <strong>Stage II</strong> (~4 s MLLM-free lightweight purification) &rarr; <strong>Open-Vocab Text Query</strong> &rarr; <strong>Stage III</strong> (seamless ~2 s single-plane floor removal &amp; rug/carpet inpainting on the same continuous camera orbit).
+  <div class="container-wide">
+    <h2 class="sec-title">End-to-End Full-Pipeline &amp; Embodied Manipulation Demonstrations (Replica <code>room0</code> &amp; <code>office3</code>)</h2>
+    <p class="sec-desc" style="max-width: 960px;">
+      Side-by-side demonstrations on Replica <code>room0</code> and <code>office3</code>: <strong>Left</strong> shows the full <strong>SurfInst-GS</strong> pipeline (Stage I ~30 FPS mapping &rarr; Stage II ~4 s purification &rarr; open-vocab query &rarr; Stage III ~2 s single-plane editing); <strong>Right</strong> showcases zero-training <strong>Downstream Embodied Mobile Manipulation</strong> built directly on the purified surface-aligned 3DGS instance map (<code>Qwen3-VL-2B</code> task parsing &rarr; <code>SigLIP2</code>/HSV global query &rarr; <code>2.5D Splat-Nav</code> corridor &rarr; <code>C++ GPD</code> 6-DoF grasping &rarr; physics-aware conformal placement with live CUDA 3DGS first-person RGB).
     </p>
-    <div class="media-card" style="margin-bottom: 24px;">
-      <video controls autoplay muted loop playsinline preload="metadata" style="max-height: 620px; object-fit: contain; background: #101620;">
-        <source src="assets/videos/surfinst_gs_full_pipeline_room0.mp4" type="video/mp4" />
-        Your browser does not support HTML5 video.
-      </video>
-      <div class="media-caption">
-        <strong>Replica <code>room0</code> (36 s, 1600&times;900):</strong> Live ~30 FPS RGB-D &amp; diagonal 3DGS/semantic growth &rarr; 4.07 s purification wipe &rarr; open-vocabulary <code>"coffee table"</code> target lock (#83) &rarr; seamless 2.03 s single-plane 3DGS hole inpainting on the same continuous camera orbit.
+
+    <!-- Replica room0 Side-by-Side Pair -->
+    <div class="demo-scene-block">
+      <div class="demo-scene-header">
+        <div class="demo-scene-title">Replica <code>room0</code> &middot; Living Room</div>
+        <div class="demo-meta">Left: Core Mapping / Purification / Editing &nbsp;|&nbsp; Right: VLM Mobile Manipulation</div>
+      </div>
+      <div class="demo-pair-grid">
+        <div class="media-card">
+          <div class="demo-card-top">
+            <span class="demo-pill pipeline">Full Pipeline</span>
+            <span class="demo-meta">36 s &middot; 1600&times;900</span>
+          </div>
+          <video controls autoplay muted loop playsinline preload="metadata" style="object-fit: contain; background: #101620;">
+            <source src="assets/videos/surfinst_gs_full_pipeline_room0.mp4" type="video/mp4" />
+            Your browser does not support HTML5 video.
+          </video>
+          <div class="media-caption">
+            <strong>End-to-End SurfInst-GS (<code>room0</code>):</strong> Live ~30 FPS RGB-D &amp; diagonal 3DGS/semantic growth &rarr; 4.07 s purification wipe &rarr; open-vocabulary <code>"coffee table"</code> target lock (#83) &rarr; seamless 2.03 s single-plane 3DGS hole inpainting on the same continuous camera orbit.
+          </div>
+        </div>
+        <div class="media-card">
+          <div class="demo-card-top">
+            <span class="demo-pill embodied">Downstream &middot; Embodied Manipulation</span>
+            <span class="demo-meta">24 s &middot; 1600&times;900</span>
+          </div>
+          <video controls autoplay muted loop playsinline preload="metadata" style="object-fit: contain; background: #101620;">
+            <source src="assets/videos/surfinst_gs_embodied_room0.mp4" type="video/mp4" />
+            Your browser does not support HTML5 video.
+          </video>
+          <div class="media-caption">
+            <strong>Prompt: <code>"Pick up the blue cushion and place it on the small stool."</code></strong> Global semantic/heatmap target grounding (#90 &rarr; #18) &rarr; collision-free 2.5D Splat-Nav corridor &rarr; open-front <code>C++ GPD</code> 6-DoF grasp &rarr; high-lift carry &amp; flush conformal placement with real-time CUDA 3DGS FPV.
+          </div>
+        </div>
       </div>
     </div>
-    <div class="media-card">
-      <video controls autoplay muted loop playsinline preload="metadata" style="max-height: 620px; object-fit: contain; background: #101620;">
-        <source src="assets/videos/surfinst_gs_full_pipeline_office3.mp4" type="video/mp4" />
-        Your browser does not support HTML5 video.
-      </video>
-      <div class="media-caption">
-        <strong>Replica <code>office3</code> (36 s, 1600&times;900):</strong> Live ~30 FPS RGB-D &amp; diagonal 3DGS/semantic growth &rarr; 4.72 s purification wipe (-32,886 ghosts removed) &rarr; open-vocabulary <code>"lounge chair"</code> target lock (#38) &rarr; seamless 2.24 s single-plane 3DGS carpet inpainting on the same continuous camera orbit.
+
+    <!-- Replica office3 Side-by-Side Pair -->
+    <div class="demo-scene-block">
+      <div class="demo-scene-header">
+        <div class="demo-scene-title">Replica <code>office3</code> &middot; Conference &amp; Lounge Office</div>
+        <div class="demo-meta">Left: Core Mapping / Purification / Editing &nbsp;|&nbsp; Right: VLM Mobile Manipulation</div>
+      </div>
+      <div class="demo-pair-grid">
+        <div class="media-card">
+          <div class="demo-card-top">
+            <span class="demo-pill pipeline">Full Pipeline</span>
+            <span class="demo-meta">36 s &middot; 1600&times;900</span>
+          </div>
+          <video controls autoplay muted loop playsinline preload="metadata" style="object-fit: contain; background: #101620;">
+            <source src="assets/videos/surfinst_gs_full_pipeline_office3.mp4" type="video/mp4" />
+            Your browser does not support HTML5 video.
+          </video>
+          <div class="media-caption">
+            <strong>End-to-End SurfInst-GS (<code>office3</code>):</strong> Live ~30 FPS RGB-D &amp; diagonal 3DGS/semantic growth &rarr; 4.72 s purification wipe (-32,886 ghosts removed) &rarr; open-vocabulary <code>"lounge chair"</code> target lock (#38) &rarr; seamless 2.24 s single-plane 3DGS carpet inpainting on the same continuous camera orbit.
+          </div>
+        </div>
+        <div class="media-card">
+          <div class="demo-card-top">
+            <span class="demo-pill embodied">Downstream &middot; Embodied Manipulation</span>
+            <span class="demo-meta">25 s &middot; 1600&times;900</span>
+          </div>
+          <video controls autoplay muted loop playsinline preload="metadata" style="object-fit: contain; background: #101620;">
+            <source src="assets/videos/surfinst_gs_embodied_office3.mp4" type="video/mp4" />
+            Your browser does not support HTML5 video.
+          </video>
+          <div class="media-caption">
+            <strong>Prompt: <code>"Place the blue trash can on the white table."</code></strong> Wall-aligned global semantic/heatmap grounding (#122 &rarr; #9) &rarr; 2.5D Splat-Nav trajectory around lounge furniture &rarr; <code>C++ GPD</code> 6-DoF grasp &rarr; upright bottom-rim-aligned placement onto the white table with tight gravity-aligned 3D OBBs.
+          </div>
+        </div>
       </div>
     </div>
   </div>
