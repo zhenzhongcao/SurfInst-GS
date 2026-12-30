@@ -1410,12 +1410,15 @@ class GSInstanceStudio:
 
         robot_plugin_ref = {"inst": None}
 
-        def sync_robot_fpv_if_active():
+        def sync_robot_fpv_if_active(rebuild_nav: bool = True):
             rp = robot_plugin_ref["inst"]
             if rp is not None and rp.enabled and rp.initialized:
                 rp.nav_map_dirty = True
-                rp.hud.sync_from_studio(self, rp.zf)
-                rp._push_hud(pitch_rad=0.24, phase_tag="Synced Edit", active_stage=rp.state.get("vis_stage") or "idle")
+                if rebuild_nav:
+                    rp.rebuild_nav_map(spawn_robot=False)
+                else:
+                    rp.hud.sync_from_studio(self, rp.zf)
+                    rp._push_hud(pitch_rad=0.24, phase_tag="Synced Edit", active_stage=rp.state.get("vis_stage") or "idle")
 
         @server.scene.on_click()
         def _(event: viser.SceneClickEvent):
@@ -1481,6 +1484,9 @@ class GSInstanceStudio:
             if st.handle is not None:
                 st.handle.position = tuple(st.position.tolist())
                 st.handle.wxyz = tuple(st.wxyz.tolist())
+            rp = robot_plugin_ref["inst"]
+            if rp is not None and rp.enabled and rp.initialized:
+                rp.nav_map_dirty = True
 
         @scale_slider.on_update
         def _(_):
@@ -1493,6 +1499,9 @@ class GSInstanceStudio:
             st.scale = float(scale_slider.value)
             if st.handle is not None:
                 st.handle.scale = st.scale
+            rp = robot_plugin_ref["inst"]
+            if rp is not None and rp.enabled and rp.initialized:
+                rp.nav_map_dirty = True
 
         @recolor_btn.on_click
         def _(_):
@@ -1532,6 +1541,7 @@ class GSInstanceStudio:
             self._refresh_handle(server, st)
             obj_dropdown.options = build_dropdown_options()
             status_md.content = f"{'Shown' if st.visible else 'Hidden'} `#{st.obj_id}`."
+            sync_robot_fpv_if_active()
 
         @isolate_btn.on_click
         def _(_):
@@ -1611,6 +1621,7 @@ class GSInstanceStudio:
             obj_dropdown.options = build_dropdown_options()
             select_object(new_oid)
             status_md.content = f"Duplicated `#{src.obj_id}` → `#{new_oid}`."
+            sync_robot_fpv_if_active()
 
         @geo_patch_btn.on_click
         def _(_):
@@ -1780,6 +1791,7 @@ class GSInstanceStudio:
             self._did_native_refine = True
             dt = time.time() - t0
             status_md.content = f"**3DGS Native Refine** finished **{len(targets)}** hole(s) in `{dt:.1f}s`!"
+            sync_robot_fpv_if_active()
 
         @delete_btn.on_click
         def _(_):
@@ -1798,6 +1810,7 @@ class GSInstanceStudio:
                 obj_dropdown.options = build_dropdown_options()
             select_object(None)
             status_md.content = f"Deleted `#{st.obj_id}` ({st.class_name})."
+            sync_robot_fpv_if_active()
 
         @undo_btn.on_click
         def _(_):

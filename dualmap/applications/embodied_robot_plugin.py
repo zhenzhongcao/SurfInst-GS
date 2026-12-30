@@ -1115,7 +1115,8 @@ def synthesize_6dof_grasps_topk(obj_pts: np.ndarray, robot_xy: np.ndarray, max_k
 # ---------------------------------------------------------------------------
 class _StudioProjectedGS:
     """Exact 2.5D analytical XY ellipsoid projection built directly from live GSInstanceStudio states!"""
-    def __init__(self, xyz_np: np.ndarray, covs_np: np.ndarray, z_lo: float, z_hi: float, z_plane: float, device: torch.device):
+    def __init__(self, xyz_np: np.ndarray, covs_np: np.ndarray, z_lo: float, z_hi: float, z_plane: float,
+                 device: torch.device, min_voxel_nbrs: int = 16, voxel_size: float = 0.06):
         from ellipsoids.covariance_utils import compute_cov
         means_all = torch.tensor(xyz_np, dtype=torch.float32, device=device)
         covs_all = torch.tensor(covs_np, dtype=torch.float32, device=device)
@@ -1123,6 +1124,27 @@ class _StudioProjectedGS:
         z_c = means_all[:, 2]
         mask = ((z_c + z_rad) >= z_lo) & ((z_c - z_rad) <= z_hi)
         means_3d, covs_3d = means_all[mask], covs_all[mask]
+
+        # Layer-1 3DGS Floater Denoising: drop isolated stray/ghost splats using fast 6 cm 3x3x3 voxel support
+        # (real furniture/chair legs/walls have dozens-to-hundreds of surface splats per 18 cm cube; stray floaters < 16).
+        if min_voxel_nbrs > 1 and len(means_3d) > 64:
+            pts_np = means_3d.detach().cpu().numpy()
+            pmin = pts_np.min(axis=0)
+            ijk = np.floor((pts_np - pmin) / float(voxel_size)).astype(np.int32)
+            dims = ijk.max(axis=0) + 3  # +1 padding on each side for 3x3x3 convolution
+            if int(dims[0]) * int(dims[1]) * int(dims[2]) <= 4_000_000:
+                grid = np.zeros(tuple(dims.tolist()), dtype=np.int32)
+                np.add.at(grid, (ijk[:, 0] + 1, ijk[:, 1] + 1, ijk[:, 2] + 1), 1)
+                # Separable 3-tap box sum along X, Y, Z -> exact 3x3x3 neighborhood count in ~2 ms!
+                nbr = grid[:-2, :, :] + grid[1:-1, :, :] + grid[2:, :, :]
+                nbr = nbr[:, :-2, :] + nbr[:, 1:-1, :] + nbr[:, 2:, :]
+                nbr = nbr[:, :, :-2] + nbr[:, :, 1:-1] + nbr[:, :, 2:]
+                support = nbr[ijk[:, 0], ijk[:, 1], ijk[:, 2]]
+                keep_np = support >= int(min_voxel_nbrs)
+                if int(keep_np.sum()) >= 32:
+                    keep_t = torch.from_numpy(keep_np).to(device=device)
+                    means_3d = means_3d[keep_t]
+                    covs_3d = covs_3d[keep_t]
 
         a, b, c = covs_3d[:, 0, 0], covs_3d[:, 0, 1], covs_3d[:, 1, 1]
         tr, diff = 0.5 * (a + c), 0.5 * (a - c)
@@ -2213,19 +2235,30 @@ class EmbodiedRobotPlugin:
         from splatplan.spline_utils import SplinePlanner
 
         xyz_l, cov_l, rgb_l = [], [], []
+        bg_pts_w = None
+        bg_covs_w = None
+        bg_rgb_w = None
         if self.studio.bg_state is not None and self.studio.bg_state.visible:
             op = self.studio.bg_state.opacities[:, 0] > 0.20
             if np.any(op):
-                xyz_l.append(_obj_world_pts(self.studio.bg_state)[op])
-                cov_l.append(_obj_world_covs(self.studio.bg_state)[op])
-                rgb_l.append(self.studio.bg_state.rgb_curr[op])
+                bg_pts_w = _obj_world_pts(self.studio.bg_state)[op]
+                bg_covs_w = _obj_world_covs(self.studio.bg_state)[op]
+                bg_rgb_w = self.studio.bg_state.rgb_curr[op]
+                xyz_l.append(bg_pts_w)
+                cov_l.append(bg_covs_w)
+                rgb_l.append(bg_rgb_w)
+        obj_xyz_l, obj_cov_l = [], []
         for st in self.studio.objects.values():
             if st.visible and not st.deleted:
                 op = st.opacities[:, 0] > 0.20
                 if np.any(op):
-                    xyz_l.append(_obj_world_pts(st)[op])
-                    cov_l.append(_obj_world_covs(st)[op])
+                    p_o = _obj_world_pts(st)[op]
+                    c_o = _obj_world_covs(st)[op]
+                    xyz_l.append(p_o)
+                    cov_l.append(c_o)
                     rgb_l.append(st.rgb_curr[op])
+                    obj_xyz_l.append(p_o)
+                    obj_cov_l.append(c_o)
 
         xyz_all = np.vstack(xyz_l).astype(np.float32)
         cov_all = np.vstack(cov_l).astype(np.float32)
@@ -2244,7 +2277,64 @@ class EmbodiedRobotPlugin:
             float(max(zf + 1.25, min(zf + 1.72, z_ceil - 0.65))),
         )
 
-        gs_proj = _StudioProjectedGS(xyz_all, cov_all, z_lo=zf + 0.14, z_hi=zf + 1.22, z_plane=z_plane, device=self.device)
+        # Layer-2 Residual Background Bleed Cleaning for Deleted / Moved Objects:
+        # When an object is deleted or moved away, a handful of leaked obj_id=0 rim/ghost splats can remain
+        # hovering inside its former 3D footprint. Strip those leaked bg splats from obstacle planning while
+        # preserving real structural walls (columns that have dense bg splats above the object's original top).
+        nav_xyz_l = list(obj_xyz_l)
+        nav_cov_l = list(obj_cov_l)
+        if bg_pts_w is not None:
+            bg_keep = np.ones(len(bg_pts_w), dtype=bool)
+            edited_objs = [
+                st for st in self.studio.objects.values()
+                if st.deleted or (not st.visible) or float(np.linalg.norm(st.position - st.centroid0)) > 0.15
+            ]
+            if edited_objs:
+                bg_obs_idx = np.where((bg_pts_w[:, 2] >= zf + 0.10) & (bg_pts_w[:, 2] <= zf + 1.28))[0]
+                if len(bg_obs_idx) > 0:
+                    bg_obs_pts = bg_pts_w[bg_obs_idx]
+                    # Build fast 2D spatial index of upper-wall bg splats (above typical furniture height, below ceiling)
+                    wall_m = (bg_pts_w[:, 2] >= zf + 1.35) & (bg_pts_w[:, 2] <= z_ceil - 0.25)
+                    wall_tree = cKDTree(bg_pts_w[wall_m, :2]) if int(wall_m.sum()) >= 50 else None
+                    for st in edited_objs:
+                        orig_pts = st.xyz_local.astype(np.float32) + st.centroid0.astype(np.float32)[None, :]
+                        if len(orig_pts) < 10:
+                            continue
+                        oz_max = float(np.percentile(orig_pts[:, 2], 98.0))
+                        # Coarse AABB pre-filter in XY
+                        ox_lo, oy_lo = orig_pts[:, 0].min() - 0.10, orig_pts[:, 1].min() - 0.10
+                        ox_hi, oy_hi = orig_pts[:, 0].max() + 0.10, orig_pts[:, 1].max() + 0.10
+                        cand_m = (
+                            (bg_obs_pts[:, 0] >= ox_lo) & (bg_obs_pts[:, 0] <= ox_hi)
+                            & (bg_obs_pts[:, 1] >= oy_lo) & (bg_obs_pts[:, 1] <= oy_hi)
+                            & (bg_obs_pts[:, 2] <= oz_max + 0.12)
+                        )
+                        cand_sub = np.where(cand_m)[0]
+                        if len(cand_sub) == 0:
+                            continue
+                        stride = max(1, len(orig_pts) // 2500)
+                        otree = cKDTree(orig_pts[::stride])
+                        d3, _ = otree.query(bg_obs_pts[cand_sub], k=1)
+                        near_obj = d3 < 0.09
+                        if not np.any(near_obj):
+                            continue
+                        drop_sub = cand_sub[near_obj]
+                        # Protect real vertical walls directly behind wall-adjacent furniture
+                        if wall_tree is not None:
+                            wall_cnt = np.array([
+                                len(wall_tree.query_ball_point(xy, r=0.08))
+                                for xy in bg_obs_pts[drop_sub, :2]
+                            ], dtype=np.int32)
+                            drop_sub = drop_sub[wall_cnt < 12]
+                        if len(drop_sub) > 0:
+                            bg_keep[bg_obs_idx[drop_sub]] = False
+            if np.any(bg_keep):
+                nav_xyz_l.insert(0, bg_pts_w[bg_keep])
+                nav_cov_l.insert(0, bg_covs_w[bg_keep])
+        xyz_nav = np.vstack(nav_xyz_l).astype(np.float32) if nav_xyz_l else xyz_all
+        cov_nav = np.vstack(nav_cov_l).astype(np.float32) if nav_cov_l else cov_all
+
+        gs_proj = _StudioProjectedGS(xyz_nav, cov_nav, z_lo=zf + 0.14, z_hi=zf + 1.22, z_plane=z_plane, device=self.device)
         lb = torch.tensor([xy_min[0], xy_min[1], z_plane - 0.08], dtype=torch.float32, device=self.device)
         ub = torch.tensor([xy_max[0], xy_max[1], z_plane + 0.08], dtype=torch.float32, device=self.device)
         planner = SplatPlan(
@@ -2266,7 +2356,16 @@ class EmbodiedRobotPlugin:
         room_mask = binary_fill_holes(binary_dilation(has_gs, iterations=2))
         room_t = torch.tensor(room_mask, dtype=torch.bool, device=self.device)
         occ = planner.gsplat_voxel.non_navigable_grid
-        occ_2d = torch.any(occ, dim=2) | (~room_t)
+        occ_2d_np = (torch.any(occ, dim=2) | (~room_t)).cpu().numpy()
+        # Prune isolated 1-2 cell interior noise specks (< ~0.008 m^2, never real furniture or walls)
+        interior_occ = occ_2d_np & room_mask
+        obs_lbl, n_obs_cc = cc_label(interior_occ)
+        wall_adj = binary_dilation(~room_mask, iterations=1)
+        for cid in range(1, n_obs_cc + 1):
+            cm = (obs_lbl == cid)
+            if int(cm.sum()) <= 2 and not np.any(cm & wall_adj):
+                occ_2d_np[cm] = False
+        occ_2d = torch.tensor(occ_2d_np, dtype=torch.bool, device=self.device)
         occ[:, :, 0] = True; occ[:, :, 1] = occ_2d; occ[:, :, 2] = True
 
         free_2d = (~occ_2d.cpu().numpy()) & room_mask
@@ -2878,6 +2977,9 @@ class EmbodiedRobotPlugin:
     def handle_floor_click(self, ray_origin: np.ndarray, ray_direction: np.ndarray):
         if not self.is_click_nav_active():
             return False
+        # Auto-sync 2.5D Splat-Nav & aligned top-down HUD whenever the Studio scene was edited!
+        if self.nav_map_dirty or self.planner is None:
+            self.rebuild_nav_map(spawn_robot=False)
         if abs(ray_direction[2]) < 1e-4:
             return False
         t = (self.zf - ray_origin[2]) / ray_direction[2]
