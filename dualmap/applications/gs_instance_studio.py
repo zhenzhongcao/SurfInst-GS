@@ -145,7 +145,12 @@ class GSInstanceStudio:
         self.online_clip_model = None
         self.online_clip_tokenizer = None
         self.lama_model = None
-        self.lama_path = "/home/czl/Code/DualMap/model/big-lama.pt"
+        _repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        _default_lama = os.path.join(_repo_root, "model", "big-lama.pt")
+        self.lama_path = os.environ.get(
+            "SURFINST_LAMA_PATH",
+            _default_lama if os.path.isfile(_default_lama) else "/home/czl/Code/DualMap/model/big-lama.pt",
+        )
         self._did_native_refine = False
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         local_dir = ""
@@ -179,8 +184,21 @@ class GSInstanceStudio:
         online_pretrained: str = "datacompdr",
     ) -> None:
         self.is_siglip = "siglip" in f"{model_name} {local_dir}".lower()
-        if local_dir and os.path.isdir(local_dir):
-            spec = f"local-dir:{os.path.abspath(local_dir)}"
+        # Cross-machine auto-discovery: explicit local_dir -> SURFINST_SIGLIP_DIR -> repo/model/<model_name> -> HF Hub
+        resolved_local = local_dir if (local_dir and os.path.isdir(local_dir)) else ""
+        if not resolved_local and self.is_siglip:
+            _repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            for cand in (
+                os.environ.get("SURFINST_SIGLIP_DIR", ""),
+                os.path.join(_repo_root, "model", model_name),
+                os.path.join(_repo_root, "model", "ViT-SO400M-14-SigLIP2-378"),
+            ):
+                if cand and os.path.isdir(cand):
+                    resolved_local = cand
+                    break
+
+        if resolved_local:
+            spec = f"local-dir:{os.path.abspath(resolved_local)}"
             print(f"[Studio] Loading CLIP model {spec} on {self.device}...")
             model, _, _ = open_clip.create_model_and_transforms(spec)
             self.clip_model = model.to(self.device).eval()
@@ -192,15 +210,17 @@ class GSInstanceStudio:
             self.clip_model = model.eval()
             self.clip_tokenizer = openai_clip.tokenize
         else:
-            if pretrained == "local":
-                raise RuntimeError(
-                    f"CLIP metadata specifies pretrained='local' but local_dir is missing or invalid: "
-                    f"{local_dir!r}. Update clip_meta.json or pass --no_clip."
-                )
-            print(f"[Studio] Loading CLIP model {model_name} ({pretrained}) on {self.device}...")
-            model, _, _ = open_clip.create_model_and_transforms(model_name, pretrained=pretrained)
-            self.clip_model = model.to(self.device).eval()
-            self.clip_tokenizer = open_clip.get_tokenizer(model_name)
+            if pretrained == "local" or (isinstance(pretrained, str) and pretrained.startswith("hf-hub:")):
+                hf_spec = pretrained if (isinstance(pretrained, str) and pretrained.startswith("hf-hub:")) else f"hf-hub:timm/{model_name}"
+                print(f"[Studio] Local CLIP dir not found ({local_dir!r}); auto-loading {hf_spec} on {self.device}...")
+                model, _, _ = open_clip.create_model_and_transforms(hf_spec)
+                self.clip_model = model.to(self.device).eval()
+                self.clip_tokenizer = open_clip.get_tokenizer(hf_spec)
+            else:
+                print(f"[Studio] Loading CLIP model {model_name} ({pretrained}) on {self.device}...")
+                model, _, _ = open_clip.create_model_and_transforms(model_name, pretrained=pretrained)
+                self.clip_model = model.to(self.device).eval()
+                self.clip_tokenizer = open_clip.get_tokenizer(model_name)
         # Load lightweight online masked-crop encoder for Dual-Space Z-Score retrieval
         # (suppresses context-crop background leakage on small wall/edge fragments).
         has_online_fts = any(st.online_clip_ft is not None for st in self.objects.values())
